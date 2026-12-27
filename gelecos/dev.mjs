@@ -5,7 +5,7 @@ import { createGameServer } from "./lib/http.mjs";
 import { Rooms } from "./lib/rooms.mjs";
 import { memoryStore } from "./lib/stores.mjs";
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp", ".woff2": "font/woff2" };
 const root = join(import.meta.dirname, "public");
 
 const server = createGameServer(new Rooms(memoryStore()), async (req, res) => {

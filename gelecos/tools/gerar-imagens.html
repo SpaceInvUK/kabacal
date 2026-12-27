@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Gerar imagens dos gelecos</title>
+<!-- Desenvolvimento: refaz public/img/geleco*.webp com o mesmo motor 3D. Use: node tools/gerar-imagens.mjs -->
+<body style="margin:0;background:#e9f6ff"><script type="module">
+import { createStage } from "/gel3d.js";
+await document.fonts.load('800 20px "Baloo 2"').catch(() => {});
+const make = (w, h, opts) => { const cv = document.createElement("canvas"); cv.style.cssText = `width:${w}px;height:${h}px;display:block`; document.body.append(cv); const s = createStage(cv, { keep: true, ...opts }); s.resize(); s.clear(); return [cv, s]; };
+const [cv, body] = make(200, 228, { face: false });
+window.sprites = [];
+for (let c = 0; c < 5; c++) { body.clear(); body.draw({ c, x: 0, y: 0, w: 200 }); window.sprites.push(cv.toDataURL("image/webp", 0.9)); }
+const [, demo] = make(1000, 620, {});
+demo.setNumber(31, 1);
+for (let c = 0; c < 5; c++) { demo.draw({ c, x: 10 + c * 198, y: 10, w: 190, phase: c }); demo.draw({ c, x: 10 + c * 198, y: 330, w: 190, turn: [0.7, -0.7, Math.PI, 2.6, Math.PI][c], number: 1 }); }
+window.tris = demo.triangles; window.ready = true;
+</script>

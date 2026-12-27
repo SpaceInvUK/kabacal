@@ -112,3 +112,24 @@ test("remover alguém da sala avisa a pessoa; mensagens inválidas não derrubam
   await b.until((m) => m.t === "bye");
   assert.equal((await a.state((s) => s.players.length === 1)).players.length, 1);
 });
+
+test("a vitória vai para o perfil do vencedor, uma vez só, e volta ao entrar em outra sala", async () => {
+  const store = memoryStore();
+  const { url } = await boot(store);
+  const a = new Client(url, "ana"), b = new Client(url, "bia"), key = (k) => k.repeat(30);
+  await a.send({ t: "create", name: "Ana", profile: key("a"), look: { avatar: 4, wall: "ondas" } });
+  const hello = await a.until((m) => m.t === "hello");
+  assert.equal(hello.wins, 0);
+  await b.send({ t: "join", code: hello.code, name: "Bia", profile: key("b"), look: { avatar: 1, rookie: true } });
+  const lobby = await a.state((s) => s.players.length === 2);
+  assert.deepEqual(lobby.players.map((p) => [p.look.avatar, p.look.wall, p.look.rookie]), [[4, "ondas", false], [1, "liso", true]]);
+  await a.act("start");
+  const nums = (await b.state((s) => s.phase === "play")).players[0].tiles.map((t) => t.n);
+  await a.act("declare", { nums });
+  assert.deepEqual(await a.until((m) => m.t === "me"), { t: "me", wins: 1, games: 1 });
+  assert.deepEqual(await b.until((m) => m.t === "me"), { t: "me", wins: 0, games: 1 });
+  assert.ok(![...store.profiles.map.keys()].some((k) => k.includes(key("a"))), "a chave secreta não é guardada");
+  const again = new Client(url, "outra");
+  await again.send({ t: "create", name: "Ana", profile: key("a") });
+  assert.equal((await again.until((m) => m.t === "hello")).wins, 1);
+});

@@ -1,5 +1,6 @@
 // Regras do jogo. Módulo puro: não conhece rede nem banco de dados.
 import { randomInt } from "node:crypto";
+import { cleanLook } from "../public/gear.js";
 
 export const COLORS = ["verde", "rosa", "azul", "vermelho", "laranja"];
 export const MAX_PLAYERS = 4;
@@ -37,14 +38,14 @@ const present = (room) => room.players.filter((p) => !p.left);
 const active = (room) => room.players.filter((p) => !p.left && !p.out);
 const byId = (room, id) => room.players.find((p) => p.id === id);
 
-export function addPlayer(room, token, rawName) {
+export function addPlayer(room, token, rawName, { look, wins = 0, pid = null } = {}) {
   if (room.phase !== "lobby") fail("started");
   if (room.players.length >= MAX_PLAYERS) fail("full");
   let name = cleanName(rawName);
   for (let i = 2; room.players.some((p) => p.name.toLowerCase() === name.toLowerCase()); i++) {
     name = `${[...cleanName(rawName)].slice(0, 12).join("")} ${i}`;
   }
-  const player = { id: room.nextId++, token, name, ...blank() };
+  const player = { id: room.nextId++, token, name, pid, look: cleanLook(look, wins), ...blank() };
   room.players.push(player);
   room.hostId ??= player.id;
   return player;
@@ -195,6 +196,12 @@ const ACTIONS = {
     if (room.phase !== "lobby" || me.id !== room.hostId) fail("hostStarter");
     room.starterId = byId(room, id)?.id ?? null;
   },
+  look(room, me, { look, wins }) {
+    const next = cleanLook(look, wins);
+    // Quem recebeu ajuda não pode esconder o selo no meio da partida.
+    if (room.phase === "play" && !me.out && me.look?.rookie) next.rookie = true;
+    me.look = next;
+  },
   skip(room, me, ctx) {
     if (room.phase !== "play" || !ctx.canSkip) fail("connected");
     log(room, { t: "skip", p: room.players[room.turn].id });
@@ -229,6 +236,7 @@ export function viewFor(room, id, { isOnline, canSkip }) {
     canSkip: playing && canSkip,
     players: room.players.map((p) => ({
       id: p.id, name: p.name, out: p.out, left: p.left, online: isOnline(p.id), guess: p.guess,
+      look: p.look ?? cleanLook(),
       slots: p.slots, cmp: p.cmp,
       tiles: p.tiles.map((n) => (p.id === id && playing && !p.out ? { c: colorOf(n) } : { c: colorOf(n), n })),
     })),

@@ -1,6 +1,6 @@
 {
   "name": "gelecos",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Jogo de dedução multiplayer online para 2 a 4 pessoas",

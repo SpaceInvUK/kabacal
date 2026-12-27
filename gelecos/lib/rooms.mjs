@@ -1,6 +1,6 @@
 // Salas em tempo real: recebe conexões WebSocket, aplica as regras e salva cada jogada.
 // `store` é a fonte da verdade; a memória é só cache (a Netlify troca de instância quando quer).
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { GameError, act, addPlayer, newRoom, viewFor } from "./game.mjs";
 
 const LETTERS = "BCDFGHJKLMNPQRSTVWXZ"; // sem vogais: não forma palavras nem confunde com 0 e 1
@@ -21,7 +21,7 @@ export class Rooms {
 
   // ---------- conexões ----------
   connect(ws) {
-    const conn = { ws, code: null, playerId: null, seen: Date.now(), budget: 30, budgetAt: Date.now(), queue: Promise.resolve() };
+    const conn = { ws, code: null, playerId: null, pid: null, wins: 0, games: 0, seen: Date.now(), budget: 30, budgetAt: Date.now(), queue: Promise.resolve() };
     this.sockets.add(conn);
     ws.on("message", (raw) => {
       conn.seen = Date.now();
@@ -50,9 +50,10 @@ export class Rooms {
     if (msg.t === "create") {
       const token = checkToken(msg.token);
       this.#sweep();
+      const who = await this.#identify(conn, msg);
       for (let tries = 0; tries < 12; tries++) {
         const room = newRoom(makeCode(), Date.now());
-        const player = addPlayer(room, token, msg.name);
+        const player = addPlayer(room, token, msg.name, who);
         const saved = await this.store.create(room.code, room);
         if (!saved) continue;
         const entry = this.#entry(room.code);
@@ -65,6 +66,7 @@ export class Rooms {
     if (msg.t === "join" || msg.t === "resume") {
       const token = checkToken(msg.token);
       const code = normalizeCode(msg.code);
+      const who = await this.#identify(conn, msg);
       let playerId;
       const entry = this.#entry(code);
       entry.pending++; // segura a sala na memória até a conexão ser anexada
@@ -74,7 +76,7 @@ export class Rooms {
           const known = room.players.find((p) => p.token === token && !p.left);
           if (known) { playerId = known.id; return false; }
           if (msg.t === "resume") throw coded("notInRoom", "gone");
-          playerId = addPlayer(room, token, msg.name).id;
+          playerId = addPlayer(room, token, msg.name, who).id;
         }, true);
         this.#attach(conn, entry, playerId);
       } finally { entry.pending--; this.#release(entry); }
@@ -84,10 +86,57 @@ export class Rooms {
       if (!conn.code) throw coded("joinFirst", "gone");
       const { code, playerId } = conn;
       const entry = this.#entry(code);
-      await this.#change(code, (room) => act(room, playerId, String(msg.a), msg.args ?? {}, this.#ctx(entry, room)));
+      let ended = false;
+      await this.#change(code, (room) => {
+        const before = room.phase;
+        act(room, playerId, String(msg.a), msg.args ?? {}, { ...this.#ctx(entry, room), wins: conn.wins });
+        ended = before === "play" && room.phase === "over";
+      });
       entry.lastAct = Date.now();
+      const room = entry.room;
       this.#broadcast(entry);
+      if (ended) await this.#reward(entry, room);
     }
+  }
+
+  // ---------- perfil ----------
+  // A chave secreta fica no aparelho; aqui só entra o resumo dela.
+  async #identify(conn, msg) {
+    if (typeof msg.profile === "string" && TOKEN.test(msg.profile)) {
+      conn.pid = createHash("sha256").update(msg.profile).digest("hex").slice(0, 40);
+      const found = await this.store.profiles.get(conn.pid);
+      conn.wins = found?.data.wins ?? 0;
+      conn.games = found?.data.games ?? 0;
+    }
+    return { look: msg.look, wins: conn.wins, pid: conn.pid };
+  }
+
+  // Quem conta as vitórias é o servidor: é o que libera os acessórios.
+  async #reward(entry, room) {
+    const match = `${room.code}-${room.createdAt}-${room.game}`;
+    await Promise.all(room.players.filter((p) => p.pid).map(async (p) => {
+      const mine = await this.#credit(p.pid, match, p.id === room.winnerId);
+      if (!mine) return;
+      for (const conn of entry.conns) {
+        if (conn.pid !== p.pid) continue;
+        conn.wins = mine.wins;
+        conn.games = mine.games;
+        send(conn.ws, { t: "me", wins: mine.wins, games: mine.games });
+      }
+    }));
+  }
+
+  async #credit(pid, match, won) {
+    for (let tries = 0; tries < 5; tries++) {
+      const found = await this.store.profiles.get(pid);
+      const old = found?.data ?? { wins: 0, games: 0, last: null };
+      if (old.last === match) return old;
+      const next = { wins: old.wins + (won ? 1 : 0), games: old.games + 1, last: match };
+      const saved = found ? await this.store.profiles.replace(pid, next, found.etag) : await this.store.profiles.create(pid, next);
+      if (saved) return next;
+    }
+    console.error("Não foi possível registrar o resultado no perfil.");
+    return null;
   }
 
   // ---------- estado ----------
@@ -150,7 +199,7 @@ export class Rooms {
     entry.conns.add(conn);
     entry.offline.delete(playerId);
     entry.lastAct = Date.now();
-    send(conn.ws, { t: "hello", code: entry.code });
+    send(conn.ws, { t: "hello", code: entry.code, wins: conn.wins, games: conn.games });
     this.#broadcast(entry);
     this.#later(entry);
   }
