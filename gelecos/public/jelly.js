@@ -1,5 +1,6 @@
 // Os gelecos: bonequinhos de gelatina desenhados em SVG.
-export const COLORS = ["verde", "rosa", "azul", "vermelho", "laranja"];
+import { T } from "./i18n.js";
+
 export const colorOf = (n) => (n - 1) % 5;
 export const dotsOf = (n) => (Math.floor((n - 1) / 5) % 3) + 1;
 
@@ -33,7 +34,7 @@ const dots = (n) => {
 /** c = cor; n = número nas costas (sem n, o geleco está de frente, escondendo o número). */
 export function jelly(c, n, { cls = "", label } = {}) {
   const seed = (n ?? c * 13 + 7) * 37 % 60;
-  const name = label ?? (n ? `Geleco ${COLORS[c]}, número ${n}, ${dotsOf(n)} ${dotsOf(n) > 1 ? "pontinhos" : "pontinho"}` : `Geleco ${COLORS[c]}, número escondido`);
+  const name = label ?? (n ? T.jellyBack(T.colors[c], n, T.dots(dotsOf(n))) : T.jellyFront(T.colors[c]));
   const inside = n
     ? `${eye(39, 36, 6.5)}${eye(61, 36, 6.5)}<text class="num" x="50" y="78">${n}</text>${dots(n)}`
     : `${eye(35, 56, 11)}${eye(65, 56, 11)}<ellipse class="cheek" cx="23" cy="73" rx="6" ry="4"/><ellipse class="cheek" cx="77" cy="73" rx="6" ry="4"/>${MOUTHS[c]}`;

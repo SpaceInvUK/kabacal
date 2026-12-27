@@ -34,7 +34,7 @@ export class Rooms {
       conn.queue = conn.queue.then(() => this.#handle(conn, msg)).catch((err) => {
         const known = err instanceof GameError;
         if (!known) console.error("Falha ao processar mensagem:", err);
-        send(ws, { t: "err", code: err.code, msg: known ? err.message : "O servidor tropeçou. Tente de novo." });
+        send(ws, { t: "err", code: err.code, key: known ? err.message : "server" });
       });
     });
     ws.on("close", () => { this.sockets.delete(conn); this.#detach(conn); });
@@ -73,7 +73,7 @@ export class Rooms {
           // Repetir a entrada com o mesmo token devolve o mesmo lugar, sem duplicar a pessoa.
           const known = room.players.find((p) => p.token === token && !p.left);
           if (known) { playerId = known.id; return false; }
-          if (msg.t === "resume") throw coded("Você não está mais nesta sala.", "gone");
+          if (msg.t === "resume") throw coded("notInRoom", "gone");
           playerId = addPlayer(room, token, msg.name).id;
         }, true);
         this.#attach(conn, entry, playerId);
@@ -81,7 +81,7 @@ export class Rooms {
       return;
     }
     if (msg.t === "act") {
-      if (!conn.code) throw coded("Entre em uma sala primeiro.", "gone");
+      if (!conn.code) throw coded("joinFirst", "gone");
       const { code, playerId } = conn;
       const entry = this.#entry(code);
       await this.#change(code, (room) => act(room, playerId, String(msg.a), msg.args ?? {}, this.#ctx(entry, room)));
@@ -102,7 +102,7 @@ export class Rooms {
 
   async #load(entry) {
     const found = entry.code.length === 4 ? await this.store.get(entry.code) : null;
-    if (!found) throw coded("Sala não encontrada. Confira o código.", "gone");
+    if (!found) throw coded("noRoom", "gone");
     entry.room = found.data;
     entry.etag = found.etag;
   }
@@ -214,10 +214,10 @@ export class Rooms {
 function send(ws, data) {
   if (ws.readyState === 1) ws.send(JSON.stringify(data));
 }
-function coded(msg, code) {
-  return Object.assign(new GameError(msg), { code });
+function coded(key, code) {
+  return Object.assign(new GameError(key), { code });
 }
 function checkToken(token) {
-  if (typeof token !== "string" || !TOKEN.test(token)) throw new GameError("Identificação inválida. Recarregue a página.");
+  if (typeof token !== "string" || !TOKEN.test(token)) throw new GameError("badToken");
   return token;
 }

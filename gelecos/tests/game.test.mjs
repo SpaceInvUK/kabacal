@@ -45,14 +45,14 @@ test("a visão de cada pessoa nunca contém os próprios números", () => {
 
 test("turno: revelar, 6 abertos, pedir dica, passar a vez", () => {
   const { room, ps } = table(3);
-  assert.throws(() => go(room, ps[1], "reveal", { color: 0 }), /sua vez/);
+  assert.throws(() => go(room, ps[1], "reveal", { color: 0 }), /notTurn/);
   assert.throws(() => go(room, ps[0], "ask", { n: room.table[0], kind: "pos", by: ps[1].id }));
   go(room, ps[0], "reveal", { color: 2 });
   assert.equal(room.table.length, 6);
   assert.throws(() => go(room, ps[0], "reveal", { color: 2 }));
   const n = room.table[5];
   assert.equal(colorOf(n), 2);
-  assert.throws(() => go(room, ps[0], "ask", { n, kind: "pos", by: ps[0].id }), /ao seu lado/);
+  assert.throws(() => go(room, ps[0], "ask", { n, kind: "pos", by: ps[0].id }), /pickNeighbor/);
   go(room, ps[0], "ask", { n, kind: "pos", by: ps[1].id });
   assert.deepEqual(ps[0].slots[ps[0].tiles.filter((t) => t < n).length], [n]);
   assert.equal(room.table.length, 5);
@@ -78,14 +78,14 @@ test("declarar certo fora da vez vence na hora", () => {
 
 test("ordem errada não gasta a chance; errar elimina e a vez passa", () => {
   const { room, ps } = table(3);
-  assert.throws(() => go(room, ps[0], "declare", { nums: [...ps[0].tiles].reverse() }), /crescente/);
+  assert.throws(() => go(room, ps[0], "declare", { nums: [...ps[0].tiles].reverse() }), /ascending/);
   assert.equal(ps[0].out, false);
   go(room, ps[0], "reveal", { color: 1 });
   go(room, ps[0], "declare", { nums: wrong(ps[0]) });
   assert.equal(ps[0].out, true);
   assert.equal(room.players[room.turn], ps[1]);
   assert.equal(room.step, "ask", "já há 6 abertos, não revela outro");
-  assert.throws(() => go(room, ps[0], "declare", { nums: ps[0].tiles }), /chance/);
+  assert.throws(() => go(room, ps[0], "declare", { nums: ps[0].tiles }), /usedChance/);
   go(room, ps[1], "declare", { nums: wrong(ps[1]) });
   assert.equal(room.phase, "over", "a última pessoa sem errar vence");
   assert.equal(room.winnerId, ps[2].id);

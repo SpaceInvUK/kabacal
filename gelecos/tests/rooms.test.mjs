@@ -54,7 +54,7 @@ test("sala, entrada repetida, sala inexistente e partida sincronizada", async ()
   const sb = await b.state((s) => s.phase === "play");
   assert.ok(sb.players[1].tiles.every((t) => !t.n) && sb.players[0].tiles.every((t) => t.n));
   await c.send({ t: "join", code, name: "Cid" });
-  assert.match((await c.until((m) => m.t === "err")).msg, /já começou/);
+  assert.equal((await c.until((m) => m.t === "err")).key, "started");
 });
 
 test("quatro entradas simultâneas não se perdem e a quinta é recusada", async () => {
@@ -107,7 +107,7 @@ test("remover alguém da sala avisa a pessoa; mensagens inválidas não derrubam
   const { url } = await boot();
   const { a, b } = await pair(url);
   b.ws.send("lixo"); b.ws.send("null"); b.ws.send('{"t":"act","a":"constructor"}');
-  assert.match((await b.until((m) => m.t === "err")).msg, /desconhecida/);
+  assert.equal((await b.until((m) => m.t === "err")).key, "badAction");
   await a.act("kick", { id: b.s.me });
   await b.until((m) => m.t === "bye");
   assert.equal((await a.state((s) => s.players.length === 1)).players.length, 1);

@@ -7,6 +7,7 @@ export const colorOf = (n) => (n - 1) % 5;
 // Tabela da prancheta original: cada coluna de 5 números tem 1, 2, 3, 1, 2, 3... pontinhos.
 export const dotsOf = (n) => (Math.floor((n - 1) / 5) % 3) + 1;
 
+// A mensagem é uma chave: cada aparelho traduz para o seu idioma (public/i18n.js).
 export class GameError extends Error {}
 const fail = (msg) => { throw new GameError(msg); };
 
@@ -20,7 +21,7 @@ function shuffle(list) {
 
 export function cleanName(raw) {
   const name = String(raw ?? "").replace(/[\p{C}\s]+/gu, " ").trim();
-  return [...name].slice(0, 14).join("").trim() || fail("Escreva seu nome.");
+  return [...name].slice(0, 14).join("").trim() || fail("name");
 }
 
 export function newRoom(code, now) {
@@ -37,8 +38,8 @@ const active = (room) => room.players.filter((p) => !p.left && !p.out);
 const byId = (room, id) => room.players.find((p) => p.id === id);
 
 export function addPlayer(room, token, rawName) {
-  if (room.phase !== "lobby") fail("Essa partida já começou. Peça para avisarem quando ela acabar.");
-  if (room.players.length >= MAX_PLAYERS) fail("A sala está cheia (máximo de 4 pessoas).");
+  if (room.phase !== "lobby") fail("started");
+  if (room.players.length >= MAX_PLAYERS) fail("full");
   let name = cleanName(rawName);
   for (let i = 2; room.players.some((p) => p.name.toLowerCase() === name.toLowerCase()); i++) {
     name = `${[...cleanName(rawName)].slice(0, 12).join("")} ${i}`;
@@ -60,9 +61,9 @@ function log(room, entry) {
 }
 
 function start(room, me, { isOnline }) {
-  if (room.phase !== "lobby") fail("A partida já começou.");
-  if (me.id !== room.hostId && isOnline(room.hostId)) fail("Quem criou a sala é que começa a partida.");
-  if (room.players.length < 2) fail("São necessárias pelo menos 2 pessoas.");
+  if (room.phase !== "lobby") fail("already");
+  if (me.id !== room.hostId && isOnline(room.hostId)) fail("hostStarts");
+  if (room.players.length < 2) fail("need2");
   const piles = COLORS.map((_, c) => shuffle(Array.from({ length: 12 }, (_, i) => i * 5 + c + 1)));
   for (const p of room.players) {
     Object.assign(p, blank());
@@ -94,9 +95,9 @@ function nextTurn(room) {
 }
 
 function needTurn(room, me, step) {
-  if (room.phase !== "play") fail("Não há partida em andamento.");
-  if (room.players[room.turn].id !== me.id) fail("Ainda não é a sua vez.");
-  if (room.step !== step) fail("Essa ação não vale agora.");
+  if (room.phase !== "play") fail("noGame");
+  if (room.players[room.turn].id !== me.id) fail("notTurn");
+  if (room.step !== step) fail("notNow");
 }
 
 export function neighborsOf(room, id) {
@@ -116,7 +117,7 @@ export function neighborsOf(room, id) {
 
 function reveal(room, me, { color }) {
   needTurn(room, me, "reveal");
-  if (!Number.isInteger(color) || !room.supply[color]?.length) fail("Não há mais gelecos dessa cor na reserva.");
+  if (!Number.isInteger(color) || !room.supply[color]?.length) fail("noColor");
   const n = room.supply[color].pop();
   room.table.push(n);
   room.lastRevealed = n;
@@ -126,18 +127,18 @@ function reveal(room, me, { color }) {
 
 function ask(room, me, { n, kind, by, slot }) {
   needTurn(room, me, "ask");
-  if (!room.table.includes(n)) fail("Escolha um geleco aberto no centro.");
-  if (!neighborsOf(room, me.id).includes(by)) fail("Peça a dica a alguém ao seu lado.");
+  if (!room.table.includes(n)) fail("pickTable");
+  if (!neighborsOf(room, me.id).includes(by)) fail("pickNeighbor");
   if (kind === "pos") {
     const at = me.tiles.filter((t) => t < n).length;
     me.slots[at].push(n);
     log(room, { t: "pos", p: me.id, by, n, slot: at });
   } else if (kind === "cmp") {
-    if (!Number.isInteger(slot) || slot < 0 || slot > 4) fail("Escolha um dos seus gelecos.");
+    if (!Number.isInteger(slot) || slot < 0 || slot > 4) fail("pickOwn");
     const same = dotsOf(me.tiles[slot]) === dotsOf(n);
     me.cmp[slot].push({ n, same });
     log(room, { t: "cmp", p: me.id, by, n, slot, c: colorOf(me.tiles[slot]), same });
-  } else fail("Dica desconhecida.");
+  } else fail("notNow");
   room.table = room.table.filter((t) => t !== n);
   room.lastRevealed = null;
   nextTurn(room);
@@ -158,12 +159,12 @@ function dropFromPlay(room, me) {
 }
 
 function declare(room, me, { nums }) {
-  if (room.phase !== "play") fail("Não há partida em andamento.");
-  if (me.out) fail("Você já usou a sua chance.");
+  if (room.phase !== "play") fail("noGame");
+  if (me.out) fail("usedChance");
   if (!Array.isArray(nums) || nums.length !== 5 || nums.some((n) => !Number.isInteger(n) || n < 1 || n > 60)) {
-    fail("Preencha os 5 números.");
+    fail("fill5");
   }
-  if (nums.some((n, i) => i && n <= nums[i - 1])) fail("Os números precisam estar em ordem crescente.");
+  if (nums.some((n, i) => i && n <= nums[i - 1])) fail("ascending");
   me.guess = nums;
   if (nums.every((n, i) => n === me.tiles[i])) return finish(room, me, "exact");
   me.out = true;
@@ -186,21 +187,21 @@ function leave(room, me) {
 const ACTIONS = {
   start, reveal, ask, declare, leave,
   kick(room, me, { id }) {
-    if (room.phase !== "lobby" || me.id !== room.hostId || id === me.id) fail("Não é possível remover essa pessoa.");
-    const target = byId(room, id) ?? fail("Essa pessoa já saiu.");
+    if (room.phase !== "lobby" || me.id !== room.hostId || id === me.id) fail("cantKick");
+    const target = byId(room, id) ?? fail("goneAlready");
     leave(room, target);
   },
   starter(room, me, { id }) {
-    if (room.phase !== "lobby" || me.id !== room.hostId) fail("Só quem criou a sala escolhe quem começa.");
+    if (room.phase !== "lobby" || me.id !== room.hostId) fail("hostStarter");
     room.starterId = byId(room, id)?.id ?? null;
   },
   skip(room, me, ctx) {
-    if (room.phase !== "play" || !ctx.canSkip) fail("Essa pessoa ainda está conectada.");
+    if (room.phase !== "play" || !ctx.canSkip) fail("connected");
     log(room, { t: "skip", p: room.players[room.turn].id });
     nextTurn(room);
   },
   again(room) {
-    if (room.phase !== "over") fail("A partida ainda não acabou.");
+    if (room.phase !== "over") fail("notOver");
     room.players = present(room);
     for (const p of room.players) Object.assign(p, blank());
     Object.assign(room, { phase: "lobby", table: [], supply: [[], [], [], [], []], step: null, log: [], starterId: null });
@@ -209,8 +210,8 @@ const ACTIONS = {
 
 export function act(room, playerId, action, args, ctx) {
   const me = byId(room, playerId);
-  if (!me || me.left) fail("Você não está mais nesta sala.");
-  if (!Object.hasOwn(ACTIONS, action)) fail("Ação desconhecida.");
+  if (!me || me.left) fail("notInRoom");
+  if (!Object.hasOwn(ACTIONS, action)) fail("badAction");
   ACTIONS[action](room, me, { ...args, ...ctx });
 }
 

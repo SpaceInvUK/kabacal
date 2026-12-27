@@ -137,6 +137,9 @@ input.code::placeholder { color: #a99fc2; font-weight: 600; }
 #dock > .link { order: 3; } #dock .shout { margin-left: auto; }
 .seg { display: flex; width: fit-content; margin-top: 4px; background: #ebe4ff; border-radius: 13px; padding: 3px; max-width: 100%; }
 .seg button { border: 0; background: none; border-radius: 10px; padding: 6px 12px; min-height: 38px; font-weight: 700; color: var(--grape-d); overflow: hidden; text-overflow: ellipsis; }
+.langs { display: flex; justify-content: center; gap: 4px; }
+.langs button { border: 0; background: none; border-radius: 12px; padding: 6px 12px; min-height: 40px; font-weight: 600; color: var(--grape-d); }
+.langs [aria-pressed=true] { background: #fff; font-weight: 800; } dialog .langs [aria-pressed=true] { background: #ebe4ff; }
 .seg [aria-pressed=true] { background: var(--grape); color: #fff; }
 
 /* ---------- prancheta ---------- */
