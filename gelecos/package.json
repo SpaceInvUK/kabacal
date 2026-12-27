@@ -1,0 +1,19 @@
+{
+  "name": "gelecos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jogo de dedução multiplayer online para 2 a 4 pessoas",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dev": "node dev.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15",
+    "@netlify/server": "^0.2.4",
+    "ws": "^8.23.4"
+  }
+}
